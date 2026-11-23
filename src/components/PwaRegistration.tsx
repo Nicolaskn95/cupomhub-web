@@ -22,6 +22,40 @@ export function PwaRegistration() {
   const { color } = useSessionProfileColor();
 
   useEffect(() => {
+    // 0. Bloquear gestos de pinça (zoom in / zoom out) e duplo-toque no iOS Safari / Android mobile
+    const preventPinchGesture = (e: Event) => {
+      e.preventDefault();
+    };
+
+    const preventMultiTouchZoom = (e: TouchEvent) => {
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    };
+
+    let lastTouchEnd = 0;
+    const preventDoubleTapZoom = (e: TouchEvent) => {
+      const now = Date.now();
+      if (now - lastTouchEnd <= 300) {
+        e.preventDefault();
+      }
+      lastTouchEnd = now;
+    };
+
+    document.addEventListener("gesturestart", preventPinchGesture, { passive: false });
+    document.addEventListener("gesturechange", preventPinchGesture, { passive: false });
+    document.addEventListener("gestureend", preventPinchGesture, { passive: false });
+    document.addEventListener("touchmove", preventMultiTouchZoom, { passive: false });
+    document.addEventListener("touchend", preventDoubleTapZoom, { passive: false });
+
+    const cleanupZoomListeners = () => {
+      document.removeEventListener("gesturestart", preventPinchGesture);
+      document.removeEventListener("gesturechange", preventPinchGesture);
+      document.removeEventListener("gestureend", preventPinchGesture);
+      document.removeEventListener("touchmove", preventMultiTouchZoom);
+      document.removeEventListener("touchend", preventDoubleTapZoom);
+    };
+
     // 1. Verificar se já está rodando como app standalone (instalado)
     const checkStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
@@ -29,7 +63,7 @@ export function PwaRegistration() {
 
     if (checkStandalone) {
       setIsStandalone(true);
-      return;
+      return cleanupZoomListeners;
     }
 
     // 2. Verificar se o usuário já dispensou nos últimos dias
@@ -92,6 +126,7 @@ export function PwaRegistration() {
     window.addEventListener("appinstalled", handleAppInstalled);
 
     return () => {
+      cleanupZoomListeners();
       window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
       window.removeEventListener("appinstalled", handleAppInstalled);
     };

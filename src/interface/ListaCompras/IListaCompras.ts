@@ -33,6 +33,10 @@ export interface ItemLista {
   nomeMercado?: string | null
   origemMatch?: OrigemMatchRag
   estabelecimentoOrigem?: string | null
+  categoriaCodigo?: string | null
+  categoriaNome?: string | null
+  categoriaCor?: string | null
+  categoriaIcone?: string | null
   quantidade: number
   unidade: string
   pesoEstimadoKg?: number

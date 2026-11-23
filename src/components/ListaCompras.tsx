@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   ClipboardList,
   Edit2,
@@ -19,19 +19,228 @@ import {
   History,
   AlertCircle,
   ArrowRight,
+  Layers,
+  Tag,
 } from "lucide-react";
 import { useSessionProfileColor } from "@/lib/profile-color";
 import { getAuthHeaders } from "@/lib/auth-api";
 import {
   MercadoHistorico,
   ItemRascunho,
+  ItemLista,
   ListaComprasData,
   ProdutoApelido,
 } from "@/interface/ListaCompras/IListaCompras";
+import type { Prefixo } from "@/interface/Prefixo/IPrefixo";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
 const UNIDADES_DISPONIVEIS = ["UN", "KG", "G", "L", "ML", "PCT", "CX", "LATA", "BJ", "FD", "DZ"];
+
+interface CategoriaVisualInfo {
+  codigo: string;
+  nome: string;
+  cor: string;
+  emoji: string;
+  ordem: number;
+}
+
+const CATALOGO_CATEGORIAS_UI: Record<string, CategoriaVisualInfo> = {
+  HORTIFRUTI_FRUTAS: {
+    codigo: "HORTIFRUTI_FRUTAS",
+    nome: "Frutas",
+    cor: "#eab308",
+    emoji: "🍎",
+    ordem: 1,
+  },
+  HORTIFRUTI_VERDURAS_E_LEGUMES: {
+    codigo: "HORTIFRUTI_VERDURAS_E_LEGUMES",
+    nome: "Verduras e Legumes",
+    cor: "#22c55e",
+    emoji: "🥬",
+    ordem: 2,
+  },
+  ACOUGUE_E_PEIXARIA: {
+    codigo: "ACOUGUE_E_PEIXARIA",
+    nome: "Açougue e Peixaria",
+    cor: "#dc2626",
+    emoji: "🥩",
+    ordem: 3,
+  },
+  LATICINIOS_E_OVOS: {
+    codigo: "LATICINIOS_E_OVOS",
+    nome: "Laticínios e Ovos",
+    cor: "#0284c7",
+    emoji: "🧀",
+    ordem: 4,
+  },
+  PADARIA_E_CONFEITARIA: {
+    codigo: "PADARIA_E_CONFEITARIA",
+    nome: "Padaria e Confeitaria",
+    cor: "#92400e",
+    emoji: "🥐",
+    ordem: 5,
+  },
+  MERCEARIA_SECA: {
+    codigo: "MERCEARIA_SECA",
+    nome: "Mercearia Seca",
+    cor: "#6d28d9",
+    emoji: "🛒",
+    ordem: 6,
+  },
+  CONGELADOS: {
+    codigo: "CONGELADOS",
+    nome: "Congelados",
+    cor: "#3b82f6",
+    emoji: "❄️",
+    ordem: 7,
+  },
+  BEBIDAS: {
+    codigo: "BEBIDAS",
+    nome: "Bebidas",
+    cor: "#db2777",
+    emoji: "🥤",
+    ordem: 8,
+  },
+  LIMPEZA: {
+    codigo: "LIMPEZA",
+    nome: "Limpeza",
+    cor: "#06b6d4",
+    emoji: "🧼",
+    ordem: 9,
+  },
+  HIGIENE_E_BELEZA: {
+    codigo: "HIGIENE_E_BELEZA",
+    nome: "Higiene e Beleza",
+    cor: "#f472b6",
+    emoji: "✨",
+    ordem: 10,
+  },
+  PET_SHOP: {
+    codigo: "PET_SHOP",
+    nome: "Pet Shop",
+    cor: "#f97316",
+    emoji: "🐾",
+    ordem: 11,
+  },
+  UTILIDADES_DOMESTICAS: {
+    codigo: "UTILIDADES_DOMESTICAS",
+    nome: "Utilidades Domésticas",
+    cor: "#475569",
+    emoji: "🏠",
+    ordem: 12,
+  },
+};
+
+const REGRAS_CATEGORIAS_CLIENT: Array<[string, RegExp]> = [
+  [
+    "LIMPEZA",
+    /\b(detergente\w*|det\b|desinfetante\w*|des\b|lysoform|sabao|amaciante\w*|agua sanitaria|alvejante\w*|cloro|esponja\w*|scotch brite|bombril|ype|veja|limpador\w*|desengordurante\w*|multiuso|vassoura\w*|rodo\w*|saco\w* lixo|lustra|lixivia|inseticida\w*|guardanapo\w*|guard\b|papel toalha|toalha papel|lava roupas|lav r\b|omo|tixan|ariel|comfort|downy|brilhante)\b/i,
+  ],
+  [
+    "HIGIENE_E_BELEZA",
+    /\b(shampoo\w*|xampu\w*|shamp\b|condicionador\w*|cond\b|sabonete\w*|sab l\b|sab emb\b|sab\b|creme dental|pasta\w* dente\w*|escova\w* dente\w*|desodorante\w*|desod\b|absorvente\w*|cotonete\w*|hidratante\w*|perfume\w*|fio dental|papel higienico|fralda\w*|protetor solar|esmalte\w*|acetona|algodao|enxaguante|listerine|colgate|oral b|rexona|dove|nivea)\b/i,
+  ],
+  [
+    "PET_SHOP",
+    /\b(racao|racoes|petisco\w*|pet\b|pedigree|whiskas|golden|premier|areia\w* gato\w*|coleira\w*|cachorro\w*|caes|canin\w*|felin\w*)\b/i,
+  ],
+  [
+    "UTILIDADES_DOMESTICAS",
+    /\b(lampada\w*|pilha\w*|panela\w*|copo\w*|prato\w*|talher\w*|bateria\w*|utensilio\w*|bazar|filtro\w* de papel|filtro\w* papel|filtro\w* cafe|papel aluminio|filme pvc|plastico filme|fosforo\w*|isqueiro\w*|vela\w*|prendedor\w*)\b/i,
+  ],
+  [
+    "PADARIA_E_CONFEITARIA",
+    /\b(pao|paes|biscoito\w*|bisc\b|bolacha\w*|rosquinha\w*|rosq\b|bolo\w*|torta\w*|croissant\w*|baguete\w*|salgado\w*|coxinha\w*|empada\w*|pastel|pasteis|torrada\w*|panetone\w*|confeitaria|padaria|bisnaguinha\w*|sonho\w*|brioche\w*)\b/i,
+  ],
+  [
+    "CONGELADOS",
+    /\b(congelad\w*|cong\b|sorvete\w*|pizza\w*|lasanha\w*|nugget\w*|hamburguer\w*|steak\w*|batata cong\w*|polpa\w* de fruta\w*|acai|gelo)\b/i,
+  ],
+  [
+    "BEBIDAS",
+    /\b(refrigerante\w*|refr\b|refri\b|ref\b|schweppes|coca|coca-cola|pepsi|guarana\w*|fanta|sprite|suco\w*|nectar|cerveja\w*|chopp|vinho\w*|vodka|whisky|gin|energetico\w*|energ\b|baly|red bull|monster|tonica|cha\w*|ice|gatorade|h2oh|agua\w*(?! sanitaria)|espumante\w*|cachaca|aguardente|isotonic\w*)\b/i,
+  ],
+  [
+    "LATICINIOS_E_OVOS",
+    /\b(leite\w*|queijo\w*|qjo\b|mussarela|mucarela|parmesao|iogurte\w*|requeijao|req\b|manteiga|margarina|ovo\w*|nata|creme de leite|leite condensado|coalhada|ricota|gorgonzola|provolone|catupiry|chantilly|yakult|leite fermentado|danone|presunto\w*|mortadela\w*|peito de peru|salame\w*)\b/i,
+  ],
+  [
+    "MERCEARIA_SECA",
+    /\b(arroz|feijao|feijoes|macarrao|mac\b|massa\w*|espaguete|penne|parafuso|talharim|miojo|lamen|oleo\w*|azeite\w*|farinha\w*|biju|polvilho|fuba|acucar\w*|adocante\w*|cafe\w*|sal\b|molho\w*|extrato\w*|enlatado\w*|milho\w*|ervilha\w*|sardinha\w*|sard\b|atum|lentilha\w*|grao de bico|vinagre\w*|mol tom|ext tom|bat pa\b|batata palha|yoki|salsaretti|conserva\w*|maionese\w*|maion\b|ketchup|mostarda|canjica|sucrilhos|cereal|cereais|cer\b|aveia|granola|caldo\w*|sazon|knorr|maggi|sabor ami|curry|tempero\w*|temp\b|siamar|kitano|colorau|cominho|oregano|pimenta do reino|chocolate\w*|choc\b|ch\b|garoto|lacta|nestle|barra chocolate|bombom|bombons|achocolatado\w*|nescau|toddy|gelatina\w*|po gel\b|ervas finas|fermento|amido de milho|maizena|azeitona\w*|palmito\w*|pipoca|amendoim|castanha\w*|nozes|geleia\w*|mel\b|doce de leite|goiabada)\b/i,
+  ],
+  [
+    "ACOUGUE_E_PEIXARIA",
+    /\b(picanha|alcatra|contra\s*file|contrafile|maminha|costela\w*|frango\w*|fgo\b|coxa\w*|sobrecoxa\w*|peito de frango|asa de frango|carne\w*|bov\w*|suin\w*|peixe\w*|salmao|tilapia\w*|merluza|camarao|camaroes|linguica\w*|ling\b|salsicha\w*|bife\w*|acougue|bacon|pernil|mignon|file mignon|patinho|acem|musculo|cupim|paleta|pescado\w*|bacalhau|toscana|calabresa|miolo acem|file de frango|charque|carne seca|fraldinha|lagarto|figado|coracao de frango|moela|lombo)\b/i,
+  ],
+  [
+    "HORTIFRUTI_FRUTAS",
+    /\b(maca|macas|banana\w*|laranja\w*|uva\w*|morango\w*|abacaxi\w*|melancia\w*|melao|meloes|mamao|mamoes|limao|limoes|pera\w*|manga\w*|maracuja\w*|kiwi\w*|pessego\w*|goiaba\w*|tangerina\w*|mexerica\w*|ponkan|ameixa\w*|cereja\w*|abacate\w*|caqui\w*|figo\w*|jabuticaba\w*|acerola\w*|pitaya\w*|coco\w*|framboesa\w*|amora\w*|mirtilo\w*)\b/i,
+  ],
+  [
+    "HORTIFRUTI_VERDURAS_E_LEGUMES",
+    /\b(alface\w*|tomate\w*|cebola\w*|cebolinha\w*|batata\w*|cenoura\w*|alho\w*|pimentao|pimentoes|pimenta\w*|chuchu\w*|abobrinha\w*|abobora\w*|abob\b|couve\w*|brocolis|espinafre\w*|repolho\w*|mandioca\w*|mandioquinha\w*|aipim|macaxeira|rucula\w*|cheiro verde|hortalica\w*|coentro\w*|agriao|salsa|salsinha|manjericao|hortela|alecrim|acelga|escarola|chicoria|beterraba\w*|vagem|vagens|pepino\w*|berinjela\w*|quiabo\w*|jilo\w*|inhame\w*|cara\w*|rabanete\w*|nabo\w*|gengibre\w*|cogumelo\w*|champignon|shimeji|shitake|hidroponic\w*)\b/i,
+  ],
+];
+
+function removerAcentosFront(texto: string): string {
+  return (texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function resolverCategoriaItemFront(
+  item: ItemLista,
+  prefixos: Prefixo[],
+): CategoriaVisualInfo {
+  // 1. Verifica se algum prefixo personalizado do usuário bate com o nomeOriginal ou termoFalado
+  if (prefixos.length > 0) {
+    const prefixosOrdenados = [...prefixos].sort(
+      (a, b) => b.prefixo.length - a.prefixo.length,
+    );
+    const candidatosNome = [item.nomeOriginal, item.termoFalado, item.nome]
+      .filter((n): n is string => Boolean(n && n.trim()))
+      .map((n) => n.toUpperCase().trim());
+
+    for (const nomeUpper of candidatosNome) {
+      for (const p of prefixosOrdenados) {
+        if (nomeUpper.startsWith(p.prefixo.toUpperCase()) && p.categoria) {
+          const catPadrao = CATALOGO_CATEGORIAS_UI[p.categoria.codigo];
+          return {
+            codigo: p.categoria.codigo || "PERSONALIZADA",
+            nome: p.categoria.nome,
+            cor: p.categoria.cor || catPadrao?.cor || "#6d28d9",
+            emoji: catPadrao?.emoji || "🏷️",
+            ordem: catPadrao?.ordem || 6,
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Se já vier categorizado do backend
+  if (item.categoriaCodigo && CATALOGO_CATEGORIAS_UI[item.categoriaCodigo]) {
+    const base = CATALOGO_CATEGORIAS_UI[item.categoriaCodigo];
+    return {
+      ...base,
+      nome: item.categoriaNome || base.nome,
+      cor: item.categoriaCor || base.cor,
+    };
+  }
+
+  // 3. Fallback determinístico no cliente
+  const textos = [item.termoFalado, item.nome, item.nomeOriginal]
+    .filter((t): t is string => Boolean(t && t.trim()))
+    .map((t) => removerAcentosFront(t.toLowerCase()));
+
+  for (const txt of textos) {
+    for (const [codigo, regex] of REGRAS_CATEGORIAS_CLIENT) {
+      if (regex.test(txt)) {
+        return CATALOGO_CATEGORIAS_UI[codigo];
+      }
+    }
+  }
+
+  return CATALOGO_CATEGORIAS_UI.MERCEARIA_SECA;
+}
 
 export function ListaCompras() {
   const { color, preset } = useSessionProfileColor();
@@ -42,6 +251,7 @@ export function ListaCompras() {
   const [periodoMeses, setPeriodoMeses] = useState<number>(3);
   const [lista, setLista] = useState<ListaComprasData | null>(null);
   const [apelidos, setApelidos] = useState<ProdutoApelido[]>([]);
+  const [prefixos, setPrefixos] = useState<Prefixo[]>([]);
 
   // Mode: 'voz' (default for building list as things run out) or 'recorrencia'
   const [modoCriacao, setModoCriacao] = useState<"voz" | "recorrencia">("voz");
@@ -71,6 +281,7 @@ export function ListaCompras() {
   const [loadingMercados, setLoadingMercados] = useState<boolean>(true);
   const [generating, setGenerating] = useState<boolean>(false);
   const [showChecked, setShowChecked] = useState<boolean>(true);
+  const [agruparPorCategoria, setAgruparPorCategoria] = useState<boolean>(true);
 
   const [apelidoModal, setApelidoModal] = useState<{
     open: boolean;
@@ -110,6 +321,20 @@ export function ListaCompras() {
       if (res.ok) {
         const data = await res.json();
         setApelidos(data);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }, []);
+
+  const fetchPrefixos = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/categorias/prefixos/listar`, { headers: getAuthHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setPrefixos(data);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -184,8 +409,9 @@ export function ListaCompras() {
 
   useEffect(() => {
     fetchApelidos();
+    fetchPrefixos();
     loadExistingList();
-  }, [fetchApelidos, loadExistingList]);
+  }, [fetchApelidos, fetchPrefixos, loadExistingList]);
 
   // Cleanup speech recognition & audio stream on unmount
   useEffect(() => {
@@ -237,7 +463,7 @@ export function ListaCompras() {
         setLista(data);
         setVozFeedback({
           tipo: "sucesso",
-          msg: "Itens adicionados e vinculados com o histórico do mercado!",
+          msg: "Itens adicionados, categorizados e vinculados com o histórico do mercado!",
         });
       } else {
         if (data?.rascunho?.itens) {
@@ -714,10 +940,64 @@ export function ListaCompras() {
     }
   };
 
-  const getApelidoName = (nomeOriginal: string) => {
-    const ap = apelidos.find((a) => a.nomeOriginal === nomeOriginal);
-    return ap ? ap.apelido : null;
-  };
+  const getApelidoName = useCallback(
+    (nomeOriginal: string) => {
+      const ap = apelidos.find((a) => a.nomeOriginal === nomeOriginal);
+      return ap ? ap.apelido : null;
+    },
+    [apelidos]
+  );
+
+  // Agrupamento dos itens da lista final por categoria de corredor de supermercado
+  const gruposPorCategoria = useMemo(() => {
+    if (!lista || !Array.isArray(lista.itens)) return [];
+
+    const mapa = new Map<
+      string,
+      {
+        categoria: CategoriaVisualInfo;
+        itens: Array<{ item: ItemLista; index: number }>;
+        totalItensCategoria: number;
+        compradosCategoria: number;
+        subtotalEstimado: number;
+      }
+    >();
+
+    lista.itens.forEach((item, index) => {
+      const cat = resolverCategoriaItemFront(item, prefixos);
+      const chave = cat.codigo || cat.nome;
+
+      if (!mapa.has(chave)) {
+        mapa.set(chave, {
+          categoria: cat,
+          itens: [],
+          totalItensCategoria: 0,
+          compradosCategoria: 0,
+          subtotalEstimado: 0,
+        });
+      }
+
+      const grupo = mapa.get(chave)!;
+      grupo.totalItensCategoria += 1;
+      if (item.comprado) {
+        grupo.compradosCategoria += 1;
+      }
+      grupo.subtotalEstimado += item.valorEstimado || 0;
+
+      if (showChecked || !item.comprado) {
+        grupo.itens.push({ item, index });
+      }
+    });
+
+    return Array.from(mapa.values())
+      .filter((g) => g.itens.length > 0)
+      .sort((a, b) => {
+        if (a.categoria.ordem !== b.categoria.ordem) {
+          return a.categoria.ordem - b.categoria.ordem;
+        }
+        return a.categoria.nome.localeCompare(b.categoria.nome);
+      });
+  }, [lista, prefixos, showChecked]);
 
   const deleteList = async () => {
     try {
@@ -736,6 +1016,142 @@ export function ListaCompras() {
     } catch (err) {
       console.error(err);
     }
+  };
+
+  const renderNotebookItem = (item: ItemLista, index: number, exibirBadgeCategoria = false) => {
+    const apelidoSalvo = getApelidoName(item.nomeOriginal);
+    const nomeFaladoOuPrincipal = item.termoFalado || apelidoSalvo || item.nome;
+    const nomeCadastradoMercado =
+      item.nomeMercado ||
+      (item.origemMatch !== "SEM_HISTORICO" ? item.nomeOriginal : null);
+    const catInfo = exibirBadgeCategoria ? resolverCategoriaItemFront(item, prefixos) : null;
+
+    return (
+      <div
+        key={index}
+        className={`notebook-item group py-2.5 transition-colors ${
+          item.comprado ? "checked bg-black/[0.02]" : "hover:bg-black/[0.02]"
+        }`}
+      >
+        <button
+          className={`notebook-checkbox shrink-0 mt-1 ${
+            item.comprado ? "checked" : ""
+          }`}
+          onClick={() => toggleItem(index)}
+          aria-label={item.comprado ? "Marcar como não comprado" : "Marcar como comprado"}
+        >
+          <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white opacity-0 transition-opacity" />
+        </button>
+
+        {/* Coluna Central: O que o usuário falou em destaque total sem cortar nenhuma palavra */}
+        <div
+          className="flex-1 min-w-0 cursor-pointer select-none py-0.5"
+          onClick={() => toggleItem(index)}
+        >
+          <div className="flex items-start gap-1.5 flex-wrap">
+            <span className="item-text font-semibold text-gray-900 text-base sm:text-lg leading-snug break-words whitespace-normal">
+              {nomeFaladoOuPrincipal}
+            </span>
+
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setApelidoModal({
+                  open: true,
+                  nomeOriginal: item.nomeOriginal,
+                  apelido: apelidoSalvo || item.termoFalado || "",
+                });
+              }}
+              className="opacity-70 sm:opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-gray-200/60 rounded shrink-0 self-center"
+              title="Renomear apelido"
+            >
+              <Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-500 hover:text-gray-700" />
+            </button>
+
+            {apelidoSalvo &&
+              item.termoFalado &&
+              apelidoSalvo.toLowerCase() !== item.termoFalado.toLowerCase() && (
+                <span className="text-xs text-gray-500 font-sans italic self-center">
+                  (Apelido: {apelidoSalvo})
+                </span>
+              )}
+
+            {catInfo && (
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold self-center"
+                style={{
+                  backgroundColor: `${catInfo.cor}18`,
+                  color: catInfo.cor,
+                  border: `1px solid ${catInfo.cor}40`,
+                }}
+              >
+                <span>{catInfo.emoji}</span>
+                <span>{catInfo.nome}</span>
+              </span>
+            )}
+          </div>
+
+          {/* Produto cadastrado correspondente no mercado (sem truncate para leitura completa) */}
+          <div className="mt-1 flex items-center flex-wrap gap-1.5">
+            {nomeCadastradoMercado ? (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-mono tracking-tight border break-words whitespace-normal ${
+                  item.origemMatch === "OUTRO_MERCADO"
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                }`}
+                title={
+                  item.origemMatch === "OUTRO_MERCADO"
+                    ? `Referência de outro mercado: ${item.estabelecimentoOrigem}`
+                    : `Cadastrado no mercado: ${nomeCadastradoMercado}`
+                }
+              >
+                <ArrowRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 opacity-70" />
+                <span className="break-words whitespace-normal">{nomeCadastradoMercado}</span>
+                {item.origemMatch === "OUTRO_MERCADO" &&
+                  item.estabelecimentoOrigem && (
+                    <span className="text-[9px] sm:text-[10px] font-sans font-semibold opacity-75 shrink-0">
+                      ({item.estabelecimentoOrigem})
+                    </span>
+                  )}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-sans bg-gray-100 text-gray-500 border border-gray-200 w-fit">
+                Sem histórico no mercado
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Quantidade e Valor Estimado */}
+        <div
+          className="flex flex-col sm:flex-row items-end sm:items-center gap-0.5 sm:gap-3 text-xs sm:text-base shrink-0 text-gray-600 item-text ml-2 sm:ml-4 select-none cursor-pointer self-start sm:self-center pt-1 sm:pt-0"
+          onClick={() => toggleItem(index)}
+        >
+          <div className="flex flex-col items-end">
+            <span className="text-right font-medium whitespace-nowrap">
+              {item.quantidade} {item.unidade}
+            </span>
+            {Boolean(item.pesoEstimadoKg && item.unidade === "UN") && (
+              <span
+                className="text-[10px] sm:text-xs text-emerald-700 font-semibold whitespace-nowrap bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 mt-0.5"
+                title="Cálculo baseado no peso estimado em kg no mercado"
+              >
+                ~
+                {item.pesoEstimadoKg! < 1
+                  ? `${Math.round(item.pesoEstimadoKg! * 1000)}g`
+                  : `${item.pesoEstimadoKg!.toLocaleString("pt-BR", {
+                      maximumFractionDigits: 2,
+                    })} kg`}
+              </span>
+            )}
+          </div>
+          <span className="min-w-[3.5rem] sm:min-w-[5rem] text-right font-semibold whitespace-nowrap text-gray-800">
+            {item.valorEstimado > 0 ? formatCurrency(item.valorEstimado) : "—"}
+          </span>
+        </div>
+      </div>
+    );
   };
 
   if (loading) {
@@ -767,7 +1183,7 @@ export function ListaCompras() {
           Processando produtos no histórico do mercado com IA (RAG)...
         </p>
         <p className="text-xs sm:text-sm text-gray-500 mt-1 text-center max-w-md">
-          Relacionando os itens que você falou com os produtos cadastrados nas suas notas fiscais.
+          Relacionando e categorizando os itens que você falou com os produtos cadastrados nas suas notas fiscais.
         </p>
       </div>
     );
@@ -908,7 +1324,7 @@ export function ListaCompras() {
                           }
                         }}
                         placeholder="Aperte o microfone e fale, ou digite aqui os itens..."
-                        className="w-full border-2 border-gray-200 rounded-xl px-3.5 py-2.5 pr-12 sm:px-4 sm:py-3 sm:pr-14 text-xs sm:text-sm text-gray-800 focus:outline-none focus:border-green-500 transition-colors resize-none"
+                        className="w-full border-2 border-gray-200 rounded-xl px-3.5 py-2.5 pr-12 sm:px-4 sm:py-3 sm:pr-14 text-base sm:text-sm text-gray-800 focus:outline-none focus:border-green-500 transition-colors resize-none"
                       />
                       <button
                         type="button"
@@ -1077,8 +1493,8 @@ export function ListaCompras() {
             </h2>
             <p className="text-[11px] sm:text-xs text-gray-500 mb-4">
               {modoCriacao === "voz"
-                ? "O motor RAG buscará no histórico deste mercado qual produto cadastrado corresponde a cada item que você falou."
-                : "Analisaremos suas notas fiscais deste estabelecimento para sugerir itens frequentes."}
+                ? "O motor RAG buscará no histórico deste mercado qual produto cadastrado corresponde a cada item que você falou e agrupará por categoria."
+                : "Analisaremos suas notas fiscais deste estabelecimento para sugerir itens frequentes agrupados por categoria."}
             </p>
 
             {loadingMercados ? (
@@ -1190,7 +1606,7 @@ export function ListaCompras() {
         </div>
       ) : (
         <div className="space-y-4 sm:space-y-6">
-          <div className="flex items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               onClick={deleteList}
               className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-gray-600 hover:text-gray-900 font-medium px-3 sm:px-4 py-2 bg-white rounded-lg shadow-sm border border-gray-200 transition-colors shrink-0 active:scale-95"
@@ -1199,12 +1615,32 @@ export function ListaCompras() {
               <span>Nova Lista</span>
             </button>
 
-            <button
-              onClick={() => setShowChecked(!showChecked)}
-              className="text-xs sm:text-sm font-medium text-gray-600 bg-white px-3 sm:px-4 py-2 rounded-lg shadow-sm border border-gray-200 active:scale-95 text-center"
-            >
-              {showChecked ? "Ocultar comprados" : "Mostrar comprados"}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setAgruparPorCategoria(!agruparPorCategoria)}
+                className={`flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 sm:px-3.5 py-2 rounded-lg shadow-sm border transition-all active:scale-95 ${
+                  agruparPorCategoria
+                    ? "text-white border-transparent"
+                    : "bg-white text-gray-600 border-gray-200"
+                }`}
+                style={{
+                  background: agruparPorCategoria
+                    ? `linear-gradient(135deg, ${secondaryColor}, ${color})`
+                    : undefined,
+                }}
+                title="Alternar agrupamento por corredor/categoria do mercado"
+              >
+                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>{agruparPorCategoria ? "Por Categoria" : "Agrupar Categoria"}</span>
+              </button>
+
+              <button
+                onClick={() => setShowChecked(!showChecked)}
+                className="text-xs sm:text-sm font-medium text-gray-600 bg-white px-3 sm:px-4 py-2 rounded-lg shadow-sm border border-gray-200 active:scale-95 text-center"
+              >
+                {showChecked ? "Ocultar comprados" : "Mostrar comprados"}
+              </button>
+            </div>
           </div>
 
           {/* Barra rápida para adicionar mais itens por voz na lista já gerada */}
@@ -1251,7 +1687,7 @@ export function ListaCompras() {
                 }
               }}
               placeholder="Esqueceu algo? Fale ou digite..."
-              className="flex-1 min-w-0 text-xs sm:text-sm border border-gray-200 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 focus:outline-none focus:border-green-500"
+              className="flex-1 min-w-0 text-base sm:text-sm border border-gray-200 rounded-lg px-2.5 sm:px-3.5 py-2 sm:py-2.5 focus:outline-none focus:border-green-500"
             />
 
             <button
@@ -1353,10 +1789,16 @@ export function ListaCompras() {
                     <h2 className="font-['Patrick_Hand'] text-2xl sm:text-3xl text-gray-800 tracking-wide truncate">
                       {lista.nomeEstabelecimento}
                     </h2>
-                    <p className="text-[11px] sm:text-xs text-gray-500 font-sans flex items-center flex-wrap">
+                    <p className="text-[11px] sm:text-xs text-gray-500 font-sans flex items-center flex-wrap gap-1">
                       <span>Produto falado</span>
-                      <ArrowRight className="inline w-3 h-3 mx-1 shrink-0" />
+                      <ArrowRight className="inline w-3 h-3 mx-0.5 shrink-0" />
                       <span>Cadastrado no mercado</span>
+                      {agruparPorCategoria && (
+                        <span className="inline-flex items-center gap-1 ml-1 px-1.5 py-0.5 rounded bg-gray-200/70 text-gray-700 font-semibold text-[10px]">
+                          <Tag className="w-2.5 h-2.5" />
+                          {gruposPorCategoria.length} setor(es)
+                        </span>
+                      )}
                     </p>
                   </div>
                   <span className="font-['Patrick_Hand'] text-sm sm:text-lg text-gray-500 shrink-0">
@@ -1364,124 +1806,69 @@ export function ListaCompras() {
                   </span>
                 </div>
 
-                <div className="space-y-1.5 sm:space-y-2">
-                  {lista.itens
-                    .map((item, index) => ({ item, index }))
-                    .filter(({ item }) => showChecked || !item.comprado)
-                    .map(({ item, index }) => {
-                      const apelidoSalvo = getApelidoName(item.nomeOriginal);
-                      const nomeFaladoOuPrincipal =
-                        item.termoFalado || apelidoSalvo || item.nome;
-                      const nomeCadastradoMercado =
-                        item.nomeMercado ||
-                        (item.origemMatch !== "SEM_HISTORICO" ? item.nomeOriginal : null);
+                {agruparPorCategoria ? (
+                  <div className="space-y-5 sm:space-y-6">
+                    {gruposPorCategoria.map((grupo) => {
+                      const todosComprados =
+                        grupo.totalItensCategoria > 0 &&
+                        grupo.compradosCategoria === grupo.totalItensCategoria;
 
                       return (
-                        <div
-                          key={index}
-                          className={`notebook-item group py-2.5 transition-colors ${
-                            item.comprado ? "checked bg-black/[0.02]" : "hover:bg-black/[0.02]"
-                          }`}
-                        >
-                          <button
-                            className={`notebook-checkbox shrink-0 mt-1 ${
-                              item.comprado ? "checked" : ""
-                            }`}
-                            onClick={() => toggleItem(index)}
-                            aria-label={item.comprado ? "Marcar como não comprado" : "Marcar como comprado"}
-                          >
-                            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white opacity-0 transition-opacity" />
-                          </button>
-
-                          {/* Coluna Central: O que o usuário falou em destaque total sem cortar nenhuma palavra */}
+                        <div key={grupo.categoria.codigo} className="space-y-1">
+                          {/* Cabeçalho da Categoria / Setor do Supermercado */}
                           <div
-                            className="flex-1 min-w-0 cursor-pointer select-none py-0.5"
-                            onClick={() => toggleItem(index)}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border-l-4 shadow-2xs font-sans"
+                            style={{
+                              borderLeftColor: grupo.categoria.cor,
+                              backgroundColor: `${grupo.categoria.cor}14`,
+                            }}
                           >
-                            <div className="flex items-start gap-1.5 flex-wrap">
-                              <span className="item-text font-semibold text-gray-900 text-base sm:text-lg leading-snug break-words whitespace-normal">
-                                {nomeFaladoOuPrincipal}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-base sm:text-lg leading-none shrink-0">
+                                {grupo.categoria.emoji}
                               </span>
-
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setApelidoModal({
-                                    open: true,
-                                    nomeOriginal: item.nomeOriginal,
-                                    apelido: apelidoSalvo || item.termoFalado || "",
-                                  });
-                                }}
-                                className="opacity-70 sm:opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-gray-200/60 rounded shrink-0 self-center"
-                                title="Renomear apelido"
+                              <h3
+                                className="font-bold text-xs sm:text-sm uppercase tracking-wider truncate"
+                                style={{ color: grupo.categoria.cor }}
                               >
-                                <Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-500 hover:text-gray-700" />
-                              </button>
-
-                              {apelidoSalvo && item.termoFalado && apelidoSalvo.toLowerCase() !== item.termoFalado.toLowerCase() && (
-                                <span className="text-xs text-gray-500 font-sans italic self-center">
-                                  (Apelido: {apelidoSalvo})
-                                </span>
-                              )}
+                                {grupo.categoria.nome}
+                              </h3>
+                              <span
+                                className={`text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${
+                                  todosComprados
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-white/80 text-gray-700"
+                                }`}
+                              >
+                                {grupo.compradosCategoria}/{grupo.totalItensCategoria}
+                              </span>
                             </div>
 
-                            {/* Produto cadastrado correspondente no mercado (sem truncate para leitura completa) */}
-                            <div className="mt-1 flex items-center flex-wrap gap-1.5">
-                              {nomeCadastradoMercado ? (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] sm:text-xs font-mono tracking-tight border break-words whitespace-normal ${
-                                    item.origemMatch === "OUTRO_MERCADO"
-                                      ? "bg-amber-50 text-amber-800 border-amber-200"
-                                      : "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                  }`}
-                                  title={
-                                    item.origemMatch === "OUTRO_MERCADO"
-                                      ? `Referência de outro mercado: ${item.estabelecimentoOrigem}`
-                                      : `Cadastrado no mercado: ${nomeCadastradoMercado}`
-                                  }
-                                >
-                                  <ArrowRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 opacity-70" />
-                                  <span className="break-words whitespace-normal">{nomeCadastradoMercado}</span>
-                                  {item.origemMatch === "OUTRO_MERCADO" &&
-                                    item.estabelecimentoOrigem && (
-                                      <span className="text-[9px] sm:text-[10px] font-sans font-semibold opacity-75 shrink-0">
-                                        ({item.estabelecimentoOrigem})
-                                      </span>
-                                    )}
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] sm:text-xs font-sans bg-gray-100 text-gray-500 border border-gray-200 w-fit">
-                                  Sem histórico no mercado
-                                </span>
-                              )}
-                            </div>
+                            {grupo.subtotalEstimado > 0 && (
+                              <span className="text-[11px] sm:text-xs font-semibold text-gray-600 shrink-0">
+                                {formatCurrency(grupo.subtotalEstimado)}
+                              </span>
+                            )}
                           </div>
 
-                          {/* Quantidade e Valor Estimado */}
-                          <div
-                            className="flex flex-col sm:flex-row items-end sm:items-center gap-0.5 sm:gap-3 text-xs sm:text-base shrink-0 text-gray-600 item-text ml-2 sm:ml-4 select-none cursor-pointer self-start sm:self-center pt-1 sm:pt-0"
-                            onClick={() => toggleItem(index)}
-                          >
-                            <div className="flex flex-col items-end">
-                              <span className="text-right font-medium whitespace-nowrap">
-                                {item.quantidade} {item.unidade}
-                              </span>
-                              {Boolean(item.pesoEstimadoKg && item.unidade === "UN") && (
-                                <span className="text-[10px] sm:text-xs text-emerald-700 font-semibold whitespace-nowrap bg-emerald-50 px-1.5 py-0.2 rounded border border-emerald-200 mt-0.5" title="Cálculo baseado no peso estimado em kg no mercado">
-                                  ~{item.pesoEstimadoKg! < 1 ? `${Math.round(item.pesoEstimadoKg! * 1000)}g` : `${item.pesoEstimadoKg!.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kg`}
-                                </span>
-                              )}
-                            </div>
-                            <span className="min-w-[3.5rem] sm:min-w-[5rem] text-right font-semibold whitespace-nowrap text-gray-800">
-                              {item.valorEstimado > 0
-                                ? formatCurrency(item.valorEstimado)
-                                : "—"}
-                            </span>
+                          {/* Itens pertencentes a esta categoria */}
+                          <div className="space-y-1 sm:space-y-1.5 pl-1">
+                            {grupo.itens.map(({ item, index }) =>
+                              renderNotebookItem(item, index, false)
+                            )}
                           </div>
                         </div>
                       );
                     })}
-                </div>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5 sm:space-y-2">
+                    {lista.itens
+                      .map((item, index) => ({ item, index }))
+                      .filter(({ item }) => showChecked || !item.comprado)
+                      .map(({ item, index }) => renderNotebookItem(item, index, true))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -1524,7 +1911,7 @@ export function ListaCompras() {
                     setApelidoModal((prev) => ({ ...prev, apelido: e.target.value }))
                   }
                   placeholder="Ex: Leite Integral, Macarrão Penne..."
-                  className="w-full border-2 border-gray-200 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-sm focus:outline-none focus:border-green-500 transition-colors"
+                  className="w-full border-2 border-gray-200 rounded-xl px-3.5 py-2.5 sm:px-4 sm:py-3 text-base sm:text-sm focus:outline-none focus:border-green-500 transition-colors"
                   autoFocus
                 />
               </div>

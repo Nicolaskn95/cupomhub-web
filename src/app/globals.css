@@ -1206,3 +1206,14 @@ a.bg-green-800:hover {
     transform: translate(-50%, -50%) rotate(-360deg);
   }
 }
+
+
+/* ===== Versão Mobile Estática (Bloqueio de Pinça / Zoom) ===== */
+html,
+body {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overflow-x: hidden;
+}
