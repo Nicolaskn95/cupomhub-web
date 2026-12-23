@@ -2,6 +2,9 @@
 
 # dependencies
 /node_modules
+
+# o projeto usa somente yarn
+/package-lock.json
 /.pnp
 .pnp.*
 .yarn/*
