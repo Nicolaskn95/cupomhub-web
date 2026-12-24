@@ -37,6 +37,8 @@ export interface ItemLista {
   categoriaNome?: string | null
   categoriaCor?: string | null
   categoriaIcone?: string | null
+  categoriaEmoji?: string | null
+  categoriaOrdem?: number | null
   quantidade: number
   unidade: string
   pesoEstimadoKg?: number
