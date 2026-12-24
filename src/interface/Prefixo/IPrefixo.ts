@@ -5,6 +5,10 @@ export interface Categoria {
   descricao: string
   icone: string
   cor: string
+  emoji?: string
+  ordemPadrao?: number
+  /** Código da categoria-pai. Só as subcategorias têm. */
+  categoriaPai?: string
 }
 
 export interface Prefixo {

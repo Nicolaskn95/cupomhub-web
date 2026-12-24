@@ -11,6 +11,8 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { GripVertical, Search, Pencil, Trash2, Tag, Sparkles, FolderInput, MoreVertical, ShoppingBag, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { ModalPesquisaProdutosNota } from '@/components/ModalPesquisaProdutosNota'
 import { Loader } from '@/components/Loader'
+import { OpcoesCategorias } from '@/components/OpcoesCategorias'
+import { ordenarPorHierarquia } from '@/lib/categorias'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
 
@@ -191,7 +193,9 @@ export function Categorias({ compact }: CategoriasProps) {
         throw new Error('Erro ao carregar categorias')
       }
 
-      const categoriasData = (await categoriasRes.json()) as Categoria[]
+      const categoriasData = ordenarPorHierarquia(
+        (await categoriasRes.json()) as Categoria[],
+      )
       setCategorias(categoriasData)
       categoriasRef.current = categoriasData
 
@@ -622,11 +626,7 @@ export function Categorias({ compact }: CategoriasProps) {
                   onChange={(e) => setEditCategoria(e.target.value)}
                   className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
                 >
-                  {categorias.map((cat) => (
-                    <option key={cat._id} value={cat._id}>
-                      {cat.nome}
-                    </option>
-                  ))}
+                  <OpcoesCategorias categorias={categorias} />
                 </select>
               </div>
             </div>
@@ -813,11 +813,7 @@ export function Categorias({ compact }: CategoriasProps) {
               onChange={(e) => setCategoriaSelecionada(e.target.value)}
               className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/20"
             >
-              {categorias.map((cat) => (
-                <option key={cat._id} value={cat._id}>
-                  {cat.nome}
-                </option>
-              ))}
+              <OpcoesCategorias categorias={categorias} />
             </select>
           </div>
           <div className="flex items-end">
@@ -897,16 +893,27 @@ export function Categorias({ compact }: CategoriasProps) {
                         className="w-3.5 h-3.5 rounded-full shadow-xs border border-white shrink-0"
                         style={{ backgroundColor: cat.cor || '#10B981' }}
                       />
-                      <h3
-                        className="font-bold text-sm tracking-tight truncate"
-                        style={{ color: cat.cor || '#1F2937' }}
-                        title={cat.nome}
-                      >
-                        {cat.nome}
-                      </h3>
-                      <span className="text-[11px] font-mono px-1.5 py-0.5 bg-gray-200/60 text-gray-600 rounded shrink-0">
-                        {cat.codigo}
-                      </span>
+                      <div className="min-w-0">
+                        <h3
+                          className="font-bold text-sm tracking-tight truncate"
+                          style={{ color: cat.cor || '#1F2937' }}
+                          title={cat.nome}
+                        >
+                          {cat.nome}
+                        </h3>
+                        <p className="text-[11px] text-gray-500 truncate">
+                          {cat.categoriaPai && (
+                            <>
+                              {'em '}
+                              {todasCategorias.find(
+                                (c) => c.codigo === cat.categoriaPai,
+                              )?.nome ?? cat.categoriaPai}
+                              {' · '}
+                            </>
+                          )}
+                          <span className="font-mono">{cat.codigo}</span>
+                        </p>
+                      </div>
                     </div>
 
                     <span className="text-xs font-semibold px-2 py-0.5 bg-white border border-gray-200 rounded-full text-gray-600 shadow-xs shrink-0">
@@ -1083,7 +1090,9 @@ export function Categorias({ compact }: CategoriasProps) {
                                                           c.cor || '#9ca3af',
                                                       }}
                                                     />
-                                                    <span className="truncate flex-1">
+                                                    <span
+                                                      className={`truncate flex-1 ${c.categoriaPai ? 'pl-3' : ''}`}
+                                                    >
                                                       {c.nome}
                                                     </span>
                                                     {isAtual && (
