@@ -34,6 +34,7 @@ import { Categoria, Prefixo } from "@/interface/Prefixo/IPrefixo";
 import { NotaFiscal } from "@/interface/NotaFiscal/INotaFiscal";
 import { DuracaoMedia } from "./DuracaoMedia";
 import { Loader } from "@/components/Loader";
+import { codigoPrincipal } from "@/lib/categorias";
 
 ChartJS.register(
   CategoryScale,
@@ -68,10 +69,11 @@ function getWeekOfMonth(date: Date): number {
   return Math.ceil((dayOfMonth + firstDayOfWeek) / 7);
 }
 
+/** Código da categoria principal do produto: o gráfico soma as subcategorias no pai. */
 function categorizarProduto(
   nomeProduto: string,
   prefixos: Prefixo[],
-): { categoriaId: string; categoriaCodigo: string } | null {
+): string | null {
   const nomeUpper = nomeProduto.toUpperCase();
 
   const prefixosOrdenados = [...prefixos].sort(
@@ -80,10 +82,7 @@ function categorizarProduto(
 
   for (const p of prefixosOrdenados) {
     if (nomeUpper.startsWith(p.prefixo) && p.categoria) {
-      return {
-        categoriaId: p.categoria._id,
-        categoriaCodigo: p.categoria.codigo,
-      };
+      return codigoPrincipal(p.categoria);
     }
   }
   return null;
@@ -186,8 +185,8 @@ export function DashboardFinanceiro() {
 
       if (nota.produtos && Array.isArray(nota.produtos)) {
         nota.produtos.forEach((produto) => {
-          const resultado = categorizarProduto(produto.nome, prefixos);
-          const categoriaCodigo = resultado?.categoriaCodigo || "OUTROS";
+          const categoriaCodigo =
+            categorizarProduto(produto.nome, prefixos) || "OUTROS";
           if (!semanas[semana]) semanas[semana] = {};
           semanas[semana][categoriaCodigo] =
             (semanas[semana][categoriaCodigo] || 0) + produto.valorTotal;
@@ -494,7 +493,7 @@ export function DashboardFinanceiro() {
           Legenda das Categorias
         </h2>
         <div className="flex flex-wrap gap-4">
-          {categorias.map((cat) => {
+          {categorias.filter((cat) => !cat.categoriaPai).map((cat) => {
             const Icon = ICONE_MAP[cat.icone] || ShoppingCart;
             return (
               <div

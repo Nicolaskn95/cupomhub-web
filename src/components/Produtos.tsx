@@ -11,6 +11,7 @@ import type {
 import type { Categoria, Prefixo } from "@/interface/Prefixo/IPrefixo";
 import { sanitizarDescricaoProduto, gerarChaveCanonica } from "@/lib/sanitizar-produto";
 import { Loader } from "@/components/Loader";
+import { OpcoesCategorias } from "@/components/OpcoesCategorias";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -385,9 +386,15 @@ export function Produtos() {
 
     // Category filter
     if (categoriaFiltro !== "todas") {
-      filtered = filtered.filter(
-        (p) => p.categoria?._id === categoriaFiltro
-      );
+      const porId = new Map(categorias.map((c) => [c._id, c]));
+      const codigoFiltro = porId.get(categoriaFiltro)?.codigo;
+      // Filtrar por uma categoria-pai inclui as subcategorias dela.
+      filtered = filtered.filter((p) => {
+        if (!p.categoria) return false;
+        if (p.categoria._id === categoriaFiltro) return true;
+        const pai = porId.get(p.categoria._id)?.categoriaPai;
+        return Boolean(pai && pai === codigoFiltro);
+      });
     }
 
     // Search filter
@@ -399,7 +406,7 @@ export function Produtos() {
     }
 
     return filtered;
-  }, [produtosAgrupados, categoriaFiltro, busca]);
+  }, [produtosAgrupados, categoriaFiltro, busca, categorias]);
 
   // ─── Global stats ─────────────────────────────────────────────
   const stats = useMemo(() => {
@@ -594,14 +601,19 @@ export function Produtos() {
 
   // ─── Categories used in products ──────────────────────────────
   const categoriasUsadas = useMemo(() => {
+    const porId = new Map(categorias.map((c) => [c._id, c]));
+    const porCodigo = new Map(categorias.map((c) => [c.codigo, c]));
     const cats = new Map<string, Categoria>();
     produtosAgrupados.forEach((p) => {
-      if (p.categoria) {
-        cats.set(p.categoria._id, p.categoria);
-      }
+      if (!p.categoria) return;
+      const cat = porId.get(p.categoria._id) ?? p.categoria;
+      cats.set(cat._id, cat);
+      // O pai entra mesmo sem produtos próprios, para filtrar o grupo inteiro.
+      const pai = cat.categoriaPai && porCodigo.get(cat.categoriaPai);
+      if (pai) cats.set(pai._id, pai);
     });
     return [...cats.values()];
-  }, [produtosAgrupados]);
+  }, [produtosAgrupados, categorias]);
 
   // ─── Export CSV ───────────────────────────────────────────────
   const exportarCSV = useCallback(() => {
@@ -944,11 +956,7 @@ export function Produtos() {
                 className="w-full p-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500"
               >
                 <option value="todas">Todas as categorias</option>
-                {categoriasUsadas.map((cat) => (
-                  <option key={cat._id} value={cat._id}>
-                    {cat.nome}
-                  </option>
-                ))}
+                <OpcoesCategorias categorias={categoriasUsadas} />
               </select>
             </div>
 

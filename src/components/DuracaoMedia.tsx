@@ -26,15 +26,11 @@ import type {
   CalcularDuracaoIaResponse,
   NotaFiscalDuracao,
 } from "@/interface/DuracaoMedia/IDuracaoMedia";
+import type { Categoria } from "@/interface/Prefixo/IPrefixo";
+import { OpcoesCategorias } from "@/components/OpcoesCategorias";
+import { ordenarPorHierarquia } from "@/lib/categorias";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
-interface CategoriaOption {
-  _id: string;
-  nome: string;
-  icone: string;
-  cor: string;
-}
 
 export function DuracaoMedia() {
   // Step control
@@ -47,7 +43,7 @@ export function DuracaoMedia() {
   const [mesInicial, setMesInicial] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
   const [qtdMeses, setQtdMeses] = useState(3);
-  const [categorias, setCategorias] = useState<CategoriaOption[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [prefixos, setPrefixos] = useState<any[]>([]);
   const [mesesDisponiveis, setMesesDisponiveis] = useState<string[]>([]);
 
@@ -82,10 +78,10 @@ export function DuracaoMedia() {
           headers: getAuthHeaders(),
         });
         if (!res.ok) throw new Error("Erro ao carregar categorias");
-        const data: CategoriaOption[] = await res.json();
+        const data: Categoria[] = await res.json();
         setCategorias(data);
         if (data.length > 0 && !categoriaId) {
-          setCategoriaId(data[0]._id);
+          setCategoriaId(ordenarPorHierarquia(data)[0]._id);
         }
       } catch (e) {
         console.error(e);
@@ -466,11 +462,7 @@ export function DuracaoMedia() {
                     onChange={(e) => setCategoriaId(e.target.value)}
                     className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-green-500 appearance-none bg-white text-sm"
                   >
-                    {categorias.map((cat) => (
-                      <option key={cat._id} value={cat._id}>
-                        {cat.nome}
-                      </option>
-                    ))}
+                    <OpcoesCategorias categorias={categorias} />
                   </select>
                   <ChevronDown className="w-4 h-4 text-gray-500 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
